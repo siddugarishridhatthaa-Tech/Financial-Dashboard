@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Sign In{% endblock %}
+
+{% block public_content %}
+<div class="auth-bg">
+  <div class="auth-card">
+    <div class="d-flex align-items-center gap-2 mb-3">
+      <img src="{{ url_for('static', filename='images/favicon.svg') }}" width="36" height="36" alt="FinPulse">
+      <div>
+        <h1 class="h4 fw-bold mb-0">FinPulse AI</h1>
+        <small class="text-muted-fp">Smart Financial Management</small>
+      </div>
+    </div>
+
+    <h2 class="h5 fw-semibold mb-1">Welcome back</h2>
+    <p class="text-muted-fp small mb-4">Sign in to manage income, expenses, budgets, and AI insights.</p>
+
+    <div id="loginAlert" class="alert alert-danger d-none py-2 small"></div>
+
+    <form id="loginForm">
+      <div class="mb-3">
+        <label class="form-label small fw-semibold" for="loginEmail">Email address</label>
+        <input type="email" id="loginEmail" class="form-control" placeholder="you@example.com" required autocomplete="email">
+      </div>
+      <div class="mb-3">
+        <div class="d-flex justify-content-between">
+          <label class="form-label small fw-semibold" for="loginPassword">Password</label>
+          <a href="{{ url_for('pages.forgot_password_page') }}" class="small text-decoration-none">Forgot password?</a>
+        </div>
+        <input type="password" id="loginPassword" class="form-control" placeholder="Enter your password" required autocomplete="current-password">
+      </div>
+      <div class="form-check mb-3">
+        <input type="checkbox" class="form-check-input" id="loginRemember">
+        <label class="form-check-label small" for="loginRemember">Keep me signed in</label>
+      </div>
+      <button type="submit" id="loginSubmitBtn" class="btn btn-navy w-100 py-2 fw-semibold">
+        Sign In
+      </button>
+    </form>
+
+    <div class="text-center mt-4 small text-muted-fp">
+      Don't have an account?
+      <a href="{{ url_for('pages.register_page') }}" class="fw-semibold text-decoration-none">Create account</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const alertEl = document.getElementById("loginAlert");
+  const btn = document.getElementById("loginSubmitBtn");
+  alertEl.classList.add("d-none");
+  btn.disabled = true;
+  btn.textContent = "Signing in...";
+  try {
+    const res = await FinPulse.api("/api/auth/login", {
+      method: "POST",
+      body: {
+        email: document.getElementById("loginEmail").value.trim(),
+        password: document.getElementById("loginPassword").value,
+        remember: document.getElementById("loginRemember").checked,
+      },
+    });
+    window.location.href = res.data.redirect_url || "/dashboard";
+  } catch (err) {
+    alertEl.textContent = err.message;
+    alertEl.classList.remove("d-none");
+    btn.disabled = false;
+    btn.textContent = "Sign In";
+  }
+});
+</script>
+{% endblock %}

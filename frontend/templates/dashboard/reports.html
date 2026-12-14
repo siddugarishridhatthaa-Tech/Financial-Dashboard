@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block title %}Financial Reports{% endblock %}
+{% block page_heading %}Financial Reports & Exports{% endblock %}
+
+{% block content %}
+<div class="fp-card p-3 p-md-4 mb-4">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold mb-1">Report Type</label>
+      <select id="repType" class="form-select form-select-sm">
+        <option value="monthly">Monthly Report</option>
+        <option value="yearly">Yearly Report</option>
+        <option value="quarterly">Quarterly Report</option>
+        <option value="weekly">Weekly Report</option>
+        <option value="daily">Daily Report</option>
+        <option value="income">Income Report</option>
+        <option value="expense">Expense Report</option>
+        <option value="profit_loss">Profit & Loss Report</option>
+        <option value="cash_flow">Cash Flow Report</option>
+        <option value="savings">Savings Report</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Year</label>
+      <select id="repYear" class="form-select form-select-sm"></select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Month</label>
+      <select id="repMonth" class="form-select form-select-sm"></select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Custom Start</label>
+      <input type="date" id="repStart" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Custom End</label>
+      <input type="date" id="repEnd" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-1 d-grid">
+      <button id="repGenerateBtn" class="btn btn-sm btn-navy">Run</button>
+    </div>
+  </div>
+
+  <div class="d-flex flex-wrap gap-2 mt-3 pt-3 border-top">
+    <button id="exportPdfBtn" class="btn btn-sm btn-outline-danger"><i class="bi bi-file-earmark-pdf-fill me-1"></i> Export PDF</button>
+    <button id="exportExcelBtn" class="btn btn-sm btn-outline-success"><i class="bi bi-file-earmark-excel-fill me-1"></i> Export Excel</button>
+    <button id="exportCsvBtn" class="btn btn-sm btn-outline-primary"><i class="bi bi-filetype-csv me-1"></i> Export CSV</button>
+    <span class="small text-muted-fp ms-auto align-self-center" id="repRangeLabel"></span>
+  </div>
+</div>
+
+<!-- Summary KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-lg-3"><div class="fp-card p-3"><div class="small text-muted-fp">Total Income</div><div class="h4 fw-bold text-success mb-0" id="repInc">₹0.00</div></div></div>
+  <div class="col-sm-6 col-lg-3"><div class="fp-card p-3"><div class="small text-muted-fp">Total Expenses</div><div class="h4 fw-bold text-danger mb-0" id="repExp">₹0.00</div></div></div>
+  <div class="col-sm-6 col-lg-3"><div class="fp-card p-3"><div class="small text-muted-fp">Net Balance</div><div class="h4 fw-bold mb-0" id="repNet">₹0.00</div></div></div>
+  <div class="col-sm-6 col-lg-3"><div class="fp-card p-3"><div class="small text-muted-fp">Business Profit (P&L)</div><div class="h4 fw-bold text-primary mb-0" id="repProfit">₹0.00</div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <div class="fp-card p-3 p-md-4 h-100">
+      <h2 class="h6 fw-bold mb-3">Cash Flow & Period Comparison</h2>
+      <div class="chart-container" style="height:260px;"><canvas id="repChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="fp-card p-3 p-md-4 h-100">
+      <h2 class="h6 fw-bold mb-3">Category Breakdown</h2>
+      <div id="repCatList" class="small">Loading...</div>
+    </div>
+  </div>
+</div>
+
+<div class="fp-card p-3 p-md-4">
+  <h2 class="h6 fw-bold mb-3">Itemized Transactions</h2>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle small">
+      <thead><tr><th>Date</th><th>Type</th><th>Title</th><th>Category</th><th>Method</th><th class="text-end">Amount</th></tr></thead>
+      <tbody id="repTxBody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, formatMoney, escapeHtml, showToast } = window.FinPulse;
+  const now = new Date();
+  const months = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  let repChart = null;
+
+  const getQueryParams = () => {
+    const p = new URLSearchParams({
+      type: document.getElementById("repType").value,
+      year: document.getElementById("repYear").value,
+      month: document.getElementById("repMonth").value,
+    });
+    const s = document.getElementById("repStart").value;
+    const e = document.getElementById("repEnd").value;
+    if (s && e) {
+      p.set("start_date", s);
+      p.set("end_date", e);
+    }
+    return p.toString();
+  };
+
+  const loadReport = async () => {
+    try {
+      const res = await api(`/api/reports/generate?${getQueryParams()}`);
+      const d = res.data;
+      const s = d.summary;
+      document.getElementById("repRangeLabel").textContent = `${d.title}: ${d.start_date} to ${d.end_date}`;
+      document.getElementById("repInc").textContent = formatMoney(s.total_income);
+      document.getElementById("repExp").textContent = formatMoney(s.total_expenses);
+      document.getElementById("repNet").textContent = formatMoney(s.net_balance);
+      document.getElementById("repProfit").textContent = formatMoney(s.business_profit);
+
+      const catEl = document.getElementById("repCatList");
+      const allCats = [
+        ...(d.income_breakdown || []).map((c) => ({ ...c, kind: "Income" })),
+        ...(d.expense_breakdown || []).map((c) => ({ ...c, kind: "Expense" })),
+      ];
+      catEl.innerHTML = allCats.length
+        ? allCats.map((c) => `<div class="d-flex justify-content-between py-2 border-bottom"><span><span class="badge ${c.kind === "Income" ? "bg-success" : "bg-danger"} me-1">${c.kind}</span>${escapeHtml(c.category)}</span><strong>${formatMoney(c.amount)}</strong></div>`).join("")
+        : `<div class="text-muted-fp">No category activity in this period.</div>`;
+
+      const tbody = document.getElementById("repTxBody");
+      const txs = d.transactions || [];
+      tbody.innerHTML = txs.length
+        ? txs.map((t) => `<tr><td>${escapeHtml(t.date)}</td><td>${escapeHtml(t.transaction_type)}</td><td>${escapeHtml(t.title)}</td><td>${escapeHtml(t.category)}</td><td>${escapeHtml(t.payment_method)}</td><td class="text-end fw-semibold ${t.transaction_type === "income" ? "text-success" : "text-danger"}">${formatMoney(t.amount)}</td></tr>`).join("")
+        : `<tr><td colspan="6" class="text-center text-muted-fp py-4">No transactions in this range.</td></tr>`;
+
+      const cf = d.cashflow_series || [];
+      if (repChart) repChart.destroy();
+      repChart = new Chart(document.getElementById("repChart"), {
+        type: "bar",
+        data: {
+          labels: cf.length ? cf.map((x) => x.period) : [d.start_date],
+          datasets: [
+            { label: "Income", data: cf.length ? cf.map((x) => x.income) : [0], backgroundColor: "#16A34A" },
+            { label: "Expenses", data: cf.length ? cf.map((x) => x.expense) : [0], backgroundColor: "#DC2626" },
+            { label: "Net Cash Flow", data: cf.length ? cf.map((x) => x.net_cash_flow) : [0], backgroundColor: "#1D4ED8" },
+          ],
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      });
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const mSel = document.getElementById("repMonth");
+    const ySel = document.getElementById("repYear");
+    months.forEach((n, i) => mSel.insertAdjacentHTML("beforeend", `<option value="${i + 1}" ${i + 1 === now.getMonth() + 1 ? "selected" : ""}>${n}</option>`));
+    for (let y = now.getFullYear() - 3; y <= now.getFullYear() + 1; y++) {
+      ySel.insertAdjacentHTML("beforeend", `<option value="${y}" ${y === now.getFullYear() ? "selected" : ""}>${y}</option>`);
+    }
+
+    document.getElementById("repGenerateBtn").addEventListener("click", loadReport);
+    document.getElementById("exportPdfBtn").addEventListener("click", () => (window.location.href = `/api/reports/export/pdf?${getQueryParams()}`));
+    document.getElementById("exportExcelBtn").addEventListener("click", () => (window.location.href = `/api/reports/export/excel?${getQueryParams()}`));
+    document.getElementById("exportCsvBtn").addEventListener("click", () => (window.location.href = `/api/reports/export/csv?${getQueryParams()}`));
+
+    loadReport();
+  });
+})();
+</script>
+{% endblock %}

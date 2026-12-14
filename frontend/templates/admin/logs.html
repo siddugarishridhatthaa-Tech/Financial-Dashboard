@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Admin — Audit Logs{% endblock %}
+{% block page_heading %}System Audit Logs{% endblock %}
+
+{% block content %}
+<div class="fp-card p-3 mb-3 d-flex gap-2">
+  <input type="text" id="logActionFilter" class="form-control form-control-sm" style="max-width:280px;" placeholder="Filter by action (e.g. user.login)...">
+  <button id="logFilterBtn" class="btn btn-sm btn-navy">Filter</button>
+</div>
+
+<div class="fp-card p-3">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle small">
+      <thead><tr><th>ID</th><th>Timestamp</th><th>Action</th><th>Actor</th><th>Target</th><th>Entity</th><th>IP Address</th><th>Status</th></tr></thead>
+      <tbody id="logsTableBody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, escapeHtml, showToast } = window.FinPulse;
+  const loadLogs = async () => {
+    const act = encodeURIComponent(document.getElementById("logActionFilter").value.trim());
+    try {
+      const res = await api(`/api/admin/logs?action=${act}`);
+      document.getElementById("logsTableBody").innerHTML = (res.data.items || []).map((l) => `
+        <tr>
+          <td>${l.id}</td>
+          <td>${escapeHtml(l.created_at || "")}</td>
+          <td><code>${escapeHtml(l.action)}</code></td>
+          <td>${l.actor_user_id ?? "-"}</td>
+          <td>${l.target_user_id ?? "-"}</td>
+          <td>${escapeHtml(l.entity_type || "-")} ${l.entity_id ?? ""}</td>
+          <td>${escapeHtml(l.ip_address || "-")}</td>
+          <td><span class="badge ${l.status === "success" ? "bg-success" : "bg-danger"}">${escapeHtml(l.status)}</span></td>
+        </tr>`).join("");
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  };
+  document.addEventListener("DOMContentLoaded", () => {
+    document.getElementById("logFilterBtn").addEventListener("click", loadLogs);
+    loadLogs();
+  });
+})();
+</script>
+{% endblock %}

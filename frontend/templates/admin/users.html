@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Admin — Manage Users{% endblock %}
+{% block page_heading %}User Management{% endblock %}
+
+{% block content %}
+<div class="fp-card p-3 mb-3">
+  <div class="row g-2">
+    <div class="col-md-5"><input type="text" id="admUserSearch" class="form-control form-control-sm" placeholder="Search by name or email..."></div>
+    <div class="col-md-3">
+      <select id="admUserStatus" class="form-select form-select-sm">
+        <option value="">All Statuses</option>
+        <option value="active">Active Only</option>
+        <option value="inactive">Deactivated Only</option>
+      </select>
+    </div>
+    <div class="col-md-2"><button id="admUserFilterBtn" class="btn btn-sm btn-navy">Search</button></div>
+  </div>
+</div>
+
+<div class="fp-card p-3">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle small">
+      <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th><th>Profile</th><th>Tx Count</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+      <tbody id="admUsersBody"><tr><td colspan="8" class="text-center py-4">Loading...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, escapeHtml, showToast } = window.FinPulse;
+  const loadUsers = async () => {
+    const q = encodeURIComponent(document.getElementById("admUserSearch").value.trim());
+    const st = encodeURIComponent(document.getElementById("admUserStatus").value);
+    try {
+      const res = await api(`/api/admin/users?q=${q}&status=${st}`);
+      const items = res.data.items || [];
+      const tbody = document.getElementById("admUsersBody");
+      tbody.innerHTML = items.map((u) => `
+        <tr>
+          <td>${u.id}</td>
+          <td class="fw-semibold">${escapeHtml(u.full_name)} ${u.is_demo ? '<span class="badge bg-info">Demo</span>' : ''}</td>
+          <td>${escapeHtml(u.email)}</td>
+          <td><span class="badge ${u.role === "admin" ? "bg-dark" : "bg-secondary"}">${escapeHtml(u.role)}</span></td>
+          <td>${escapeHtml(u.account_type)}</td>
+          <td>${u.transaction_count ?? 0}</td>
+          <td><span class="badge ${u.is_active ? "bg-success" : "bg-danger"}">${u.is_active ? "Active" : "Inactive"}</span></td>
+          <td class="text-end">
+            <button class="btn btn-sm ${u.is_active ? "btn-outline-danger" : "btn-outline-success"} toggle-user-btn"
+                    data-id="${u.id}" data-active="${!u.is_active}">
+              ${u.is_active ? "Deactivate" : "Activate"}
+            </button>
+          </td>
+        </tr>`).join("");
+
+      tbody.querySelectorAll(".toggle-user-btn").forEach((b) => {
+        b.addEventListener("click", async () => {
+          try {
+            await api(`/api/admin/users/${b.dataset.id}`, {
+              method: "PUT",
+              body: { is_active: b.dataset.active === "true" },
+            });
+            showToast("User status updated.");
+            loadUsers();
+          } catch (err) {
+            showToast(err.message, "danger");
+          }
+        });
+      });
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  };
+  document.addEventListener("DOMContentLoaded", () => {
+    document.getElementById("admUserFilterBtn").addEventListener("click", loadUsers);
+    loadUsers();
+  });
+})();
+</script>
+{% endblock %}

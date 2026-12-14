@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Create Account{% endblock %}
+
+{% block public_content %}
+<div class="auth-bg">
+  <div class="auth-card" style="max-width:500px;">
+    <div class="d-flex align-items-center gap-2 mb-3">
+      <img src="{{ url_for('static', filename='images/favicon.svg') }}" width="36" height="36" alt="FinPulse">
+      <div>
+        <h1 class="h4 fw-bold mb-0">Create your account</h1>
+        <small class="text-muted-fp">Built for businesses, freelancers, families & students</small>
+      </div>
+    </div>
+
+    <div id="registerAlert" class="alert alert-danger d-none py-2 small"></div>
+
+    <form id="registerForm">
+      <div class="mb-3">
+        <label class="form-label small fw-semibold" for="regName">Full Name</label>
+        <input type="text" id="regName" class="form-control" placeholder="e.g. Aarav Mehta" required>
+      </div>
+      <div class="mb-3">
+        <label class="form-label small fw-semibold" for="regEmail">Email Address</label>
+        <input type="email" id="regEmail" class="form-control" placeholder="you@example.com" required>
+      </div>
+      <div class="row g-2 mb-3">
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold" for="regType">Profile Type</label>
+          <select id="regType" class="form-select">
+            <option value="personal">Personal</option>
+            <option value="business_owner">Business Owner</option>
+            <option value="shop_owner">Shop Owner</option>
+            <option value="freelancer">Freelancer</option>
+            <option value="employee">Employee</option>
+            <option value="student">Student</option>
+            <option value="family">Family</option>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold" for="regPhone">Phone (Optional)</label>
+          <input type="text" id="regPhone" class="form-control" placeholder="+91-9876543210">
+        </div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label small fw-semibold" for="regPassword">Password</label>
+        <input type="password" id="regPassword" class="form-control" placeholder="Min 8 chars, upper, lower & number" required>
+      </div>
+      <div class="mb-3">
+        <label class="form-label small fw-semibold" for="regConfirm">Confirm Password</label>
+        <input type="password" id="regConfirm" class="form-control" placeholder="Re-enter password" required>
+      </div>
+      <button type="submit" id="regSubmitBtn" class="btn btn-navy w-100 py-2 fw-semibold">
+        Create Account
+      </button>
+    </form>
+
+    <div class="text-center mt-4 small text-muted-fp">
+      Already have an account?
+      <a href="{{ url_for('pages.login_page') }}" class="fw-semibold text-decoration-none">Sign in</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById("registerForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const alertEl = document.getElementById("registerAlert");
+  const btn = document.getElementById("regSubmitBtn");
+  alertEl.classList.add("d-none");
+
+  const pwd = document.getElementById("regPassword").value;
+  const confirm = document.getElementById("regConfirm").value;
+  if (pwd !== confirm) {
+    alertEl.textContent = "Passwords do not match.";
+    alertEl.classList.remove("d-none");
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Creating account...";
+  try {
+    await FinPulse.api("/api/auth/register", {
+      method: "POST",
+      body: {
+        full_name: document.getElementById("regName").value.trim(),
+        email: document.getElementById("regEmail").value.trim(),
+        account_type: document.getElementById("regType").value,
+        phone: document.getElementById("regPhone").value.trim(),
+        password: pwd,
+      },
+    });
+    window.location.href = "/dashboard";
+  } catch (err) {
+    alertEl.textContent = err.message;
+    alertEl.classList.remove("d-none");
+    btn.disabled = false;
+    btn.textContent = "Create Account";
+  }
+});
+</script>
+{% endblock %}

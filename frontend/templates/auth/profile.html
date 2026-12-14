@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}User Profile & Security{% endblock %}
+{% block page_heading %}Profile & Account Settings{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="fp-card p-4">
+      <h2 class="h5 fw-bold mb-3">Profile & Preferences</h2>
+      <form id="profileForm">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Full Name</label>
+            <input type="text" id="profName" class="form-control" value="{{ current_user.full_name }}" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Email (Read-Only)</label>
+            <input type="email" class="form-control" value="{{ current_user.email }}" disabled>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Account Type</label>
+            <select id="profType" class="form-select">
+              {% for val, lbl in [('personal','Personal'),('business_owner','Business Owner'),('shop_owner','Shop Owner'),('freelancer','Freelancer'),('employee','Employee'),('student','Student'),('family','Family')] %}
+              <option value="{{ val }}" {{ 'selected' if current_user.account_type == val else '' }}>{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Phone</label>
+            <input type="text" id="profPhone" class="form-control" value="{{ current_user.phone or '' }}">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold">Currency Code</label>
+            <select id="profCurrencyCode" class="form-select">
+              {% set cur_code = current_user.settings.currency_code if current_user.settings else 'INR' %}
+              {% for code, sym in [('INR','₹'),('USD','$'),('EUR','€'),('GBP','£'),('AED','AED ')] %}
+              <option value="{{ code }}" data-sym="{{ sym }}" {{ 'selected' if cur_code == code else '' }}>{{ code }} ({{ sym.strip() }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold">Theme</label>
+            {% set cur_theme = current_user.settings.theme if current_user.settings else 'light' %}
+            <select id="profTheme" class="form-select">
+              <option value="light" {{ 'selected' if cur_theme == 'light' else '' }}>Light</option>
+              <option value="dark" {{ 'selected' if cur_theme == 'dark' else '' }}>Dark</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold">Monthly Income Target</label>
+            <input type="number" step="0.01" min="0" id="profIncomeTarget" class="form-control"
+                   value="{{ current_user.settings.monthly_income_target if current_user.settings else '0.00' }}">
+          </div>
+          <div class="col-12">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" id="profBudgetAlerts"
+                     {{ 'checked' if not current_user.settings or current_user.settings.budget_alerts_enabled else '' }}>
+              <label class="form-check-label small" for="profBudgetAlerts">Enable automated budget threshold alerts (50%, 80%, 100%, Exceeded)</label>
+            </div>
+            <div class="form-check form-switch mt-1">
+              <input class="form-check-input" type="checkbox" id="profAiInsights"
+                     {{ 'checked' if not current_user.settings or current_user.settings.ai_insights_enabled else '' }}>
+              <label class="form-check-label small" for="profAiInsights">Enable AI financial insights & forecasts</label>
+            </div>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-navy mt-3">Save Profile Changes</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="fp-card p-4">
+      <h2 class="h5 fw-bold mb-3">Change Password</h2>
+      <form id="changePasswordForm">
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Current Password</label>
+          <input type="password" id="cpCurrent" class="form-control" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">New Password</label>
+          <input type="password" id="cpNew" class="form-control" required placeholder="8+ chars, upper, lower, digit">
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Confirm New Password</label>
+          <input type="password" id="cpConfirm" class="form-control" required>
+        </div>
+        <button type="submit" class="btn btn-outline-primary w-100">Update Password</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById("profileForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const codeSel = document.getElementById("profCurrencyCode");
+  const sym = codeSel.options[codeSel.selectedIndex].dataset.sym || "₹";
+  const theme = document.getElementById("profTheme").value;
+  try {
+    await FinPulse.api("/api/auth/profile", {
+      method: "PUT",
+      body: {
+        full_name: document.getElementById("profName").value.trim(),
+        account_type: document.getElementById("profType").value,
+        phone: document.getElementById("profPhone").value.trim(),
+        currency_code: codeSel.value,
+        currency_symbol: sym,
+        theme,
+        monthly_income_target: document.getElementById("profIncomeTarget").value || 0,
+        budget_alerts_enabled: document.getElementById("profBudgetAlerts").checked,
+        ai_insights_enabled: document.getElementById("profAiInsights").checked,
+      },
+    });
+    document.body.dataset.currencySymbol = sym;
+    FinPulse.setTheme(theme, false);
+    FinPulse.showToast("Profile and preferences updated.");
+  } catch (err) {
+    FinPulse.showToast(err.message, "danger");
+  }
+});
+
+document.getElementById("changePasswordForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const np = document.getElementById("cpNew").value;
+  if (np !== document.getElementById("cpConfirm").value) {
+    FinPulse.showToast("New passwords do not match.", "danger");
+    return;
+  }
+  try {
+    await FinPulse.api("/api/auth/change-password", {
+      method: "PUT",
+      body: {
+        current_password: document.getElementById("cpCurrent").value,
+        new_password: np,
+      },
+    });
+    e.target.reset();
+    FinPulse.showToast("Password updated successfully.");
+  } catch (err) {
+    FinPulse.showToast(err.message, "danger");
+  }
+});
+</script>
+{% endblock %}

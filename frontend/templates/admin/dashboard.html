@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Admin Overview{% endblock %}
+{% block page_heading %}Administrator Platform Overview{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="fp-card p-3">
+      <div class="small text-muted-fp">Total Registered Users</div>
+      <div class="h3 fw-bold mb-0" id="admTotalUsers">0</div>
+      <div class="small text-success mt-1">Active: <strong id="admActiveUsers">0</strong></div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="fp-card p-3">
+      <div class="small text-muted-fp">Total Platform Transactions</div>
+      <div class="h3 fw-bold text-primary mb-0" id="admTotalTx">0</div>
+      <div class="small text-muted-fp mt-1">Across all accounts</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="fp-card p-3">
+      <div class="small text-muted-fp">Platform Income / Expense Vol</div>
+      <div class="h5 fw-bold text-success mb-0" id="admIncVol">₹0.00</div>
+      <div class="small text-danger mt-1" id="admExpVol">₹0.00</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="fp-card p-3">
+      <div class="small text-muted-fp">AI API Usage</div>
+      <div class="h3 fw-bold mb-0" id="admAiCalls">0</div>
+      <div class="small text-muted-fp mt-1">Tokens: <strong id="admAiTokens">0</strong></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="fp-card p-3 p-md-4 h-100">
+      <h2 class="h6 fw-bold mb-3">User Profile Segments</h2>
+      <div class="chart-container" style="height:240px;"><canvas id="admSegmentsChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="fp-card p-3 p-md-4 h-100">
+      <h2 class="h6 fw-bold mb-3">Top Platform Expense Categories</h2>
+      <div class="chart-container" style="height:240px;"><canvas id="admCategoriesChart"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<div class="fp-card p-3 p-md-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="h6 fw-bold mb-0">Recent System Activity (Audit Logs)</h2>
+    <a href="{{ url_for('pages.admin_logs_page') }}" class="small text-decoration-none">View Full Logs</a>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle small">
+      <thead><tr><th>Timestamp</th><th>Action</th><th>Actor ID</th><th>Target ID</th><th>IP</th><th>Status</th></tr></thead>
+      <tbody id="admLogsBody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, formatMoney, escapeHtml, showToast } = window.FinPulse;
+  document.addEventListener("DOMContentLoaded", async () => {
+    try {
+      const [dashRes, anaRes] = await Promise.all([api("/api/admin/dashboard"), api("/api/admin/analytics")]);
+      const st = dashRes.data.stats;
+      document.getElementById("admTotalUsers").textContent = st.total_users;
+      document.getElementById("admActiveUsers").textContent = st.active_users;
+      document.getElementById("admTotalTx").textContent = st.total_transactions;
+      document.getElementById("admIncVol").textContent = formatMoney(st.platform_income_volume);
+      document.getElementById("admExpVol").textContent = `Expenses: ${formatMoney(st.platform_expense_volume)}`;
+      document.getElementById("admAiCalls").textContent = st.ai_requests_total;
+      document.getElementById("admAiTokens").textContent = st.ai_tokens_total;
+
+      const logs = dashRes.data.recent_logs || [];
+      document.getElementById("admLogsBody").innerHTML = logs.map((l) => `
+        <tr>
+          <td>${escapeHtml(l.created_at || "")}</td>
+          <td><code>${escapeHtml(l.action)}</code></td>
+          <td>${l.actor_user_id ?? "-"}</td>
+          <td>${l.target_user_id ?? "-"}</td>
+          <td>${escapeHtml(l.ip_address || "-")}</td>
+          <td><span class="badge ${l.status === "success" ? "bg-success" : "bg-danger"}">${escapeHtml(l.status)}</span></td>
+        </tr>`).join("");
+
+      const accts = anaRes.data.account_types || [];
+      new Chart(document.getElementById("admSegmentsChart"), {
+        type: "doughnut",
+        data: {
+          labels: accts.map((a) => a.account_type),
+          datasets: [{ data: accts.map((a) => a.count), backgroundColor: ["#1D4ED8","#0EA5E9","#16A34A","#F59E0B","#8B5CF6","#EC4899","#64748B"] }],
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      });
+
+      const cats = anaRes.data.top_expense_categories || [];
+      new Chart(document.getElementById("admCategoriesChart"), {
+        type: "bar",
+        data: {
+          labels: cats.map((c) => c.category),
+          datasets: [{ label: "Total Volume", data: cats.map((c) => c.total_amount), backgroundColor: "#0F2942" }],
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      });
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  });
+})();
+</script>
+{% endblock %}

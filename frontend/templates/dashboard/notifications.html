@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Notifications{% endblock %}
+{% block page_heading %}Notifications & Alerts{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div class="btn-group btn-group-sm">
+    <button class="btn btn-primary" id="notifFilterAll">All</button>
+    <button class="btn btn-outline-primary" id="notifFilterUnread">Unread Only</button>
+  </div>
+  <button class="btn btn-sm btn-outline-secondary" id="markAllReadBtn">Mark All as Read</button>
+</div>
+
+<div class="fp-card p-3" id="notificationsContainer">
+  <div class="text-center text-muted-fp py-4">Loading notifications...</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, escapeHtml, showToast, loadNotificationBadge } = window.FinPulse;
+  let unreadOnly = false;
+
+  const loadNotifications = async () => {
+    try {
+      const res = await api(`/api/notifications${unreadOnly ? "?unread=true" : ""}`);
+      const items = res.data.items || [];
+      const container = document.getElementById("notificationsContainer");
+      if (!items.length) {
+        container.innerHTML = `<div class="text-center text-muted-fp py-4">No notifications to display.</div>`;
+        return;
+      }
+      container.innerHTML = items.map((n) => {
+        const badgeColor = n.severity === "danger" ? "danger" : n.severity === "warning" ? "warning" : n.severity === "success" ? "success" : "info";
+        return `
+          <div class="d-flex justify-content-between align-items-start p-3 border-bottom ${n.is_read ? "opacity-75" : ""}">
+            <div>
+              <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="badge text-bg-${badgeColor}">${escapeHtml(n.notification_type.replace("_", " "))}</span>
+                <strong class="small">${escapeHtml(n.title)}</strong>
+                ${n.is_read ? "" : `<span class="badge bg-primary">New</span>`}
+              </div>
+              <div class="small text-muted-fp">${escapeHtml(n.message)}</div>
+            </div>
+            <div class="d-flex gap-1 ms-3">
+              ${n.is_read ? "" : `<button class="btn btn-sm btn-outline-success mark-read-btn" data-id="${n.id}" title="Mark read"><i class="bi bi-check2"></i></button>`}
+              <button class="btn btn-sm btn-outline-danger del-notif-btn" data-id="${n.id}" title="Delete"><i class="bi bi-trash"></i></button>
+            </div>
+          </div>`;
+      }).join("");
+
+      container.querySelectorAll(".mark-read-btn").forEach((b) => {
+        b.addEventListener("click", async () => {
+          await api(`/api/notifications/${b.dataset.id}/read`, { method: "PUT" });
+          loadNotifications();
+          loadNotificationBadge();
+        });
+      });
+      container.querySelectorAll(".del-notif-btn").forEach((b) => {
+        b.addEventListener("click", async () => {
+          await api(`/api/notifications/${b.dataset.id}`, { method: "DELETE" });
+          showToast("Notification removed.");
+          loadNotifications();
+          loadNotificationBadge();
+        });
+      });
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    document.getElementById("notifFilterAll").addEventListener("click", (e) => {
+      unreadOnly = false;
+      e.target.className = "btn btn-primary";
+      document.getElementById("notifFilterUnread").className = "btn btn-outline-primary";
+      loadNotifications();
+    });
+    document.getElementById("notifFilterUnread").addEventListener("click", (e) => {
+      unreadOnly = true;
+      e.target.className = "btn btn-primary";
+      document.getElementById("notifFilterAll").className = "btn btn-outline-primary";
+      loadNotifications();
+    });
+    document.getElementById("markAllReadBtn").addEventListener("click", async () => {
+      await api("/api/notifications/read-all", { method: "PUT" });
+      showToast("All notifications marked as read.");
+      loadNotifications();
+      loadNotificationBadge();
+    });
+    loadNotifications();
+  });
+})();
+</script>
+{% endblock %}

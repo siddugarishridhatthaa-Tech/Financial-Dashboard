@@ -1,0 +1,19 @@
+import os
+import sys
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent
+BACKEND_DIR = ROOT_DIR / "backend"
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from app import create_app  # noqa: E402
+from app.extensions import db  # noqa: E402
+from app.services.seed_service import ensure_admin_account, seed_reference_data  # noqa: E402
+
+app = create_app(os.getenv("FLASK_ENV", "production"))
+
+with app.app_context():
+    db.create_all()
+    seed_reference_data()
+    ensure_admin_account()

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Access Denied{% endblock %}
+{% block public_content %}
+<div class="container py-5 text-center">
+  <div class="fp-card p-5 mx-auto" style="max-width:480px;">
+    <i class="bi bi-shield-exclamation text-danger display-3"></i>
+    <h1 class="h3 fw-bold mt-3">403 — Access Denied</h1>
+    <p class="text-muted-fp">{{ message or "You do not have permission to access this page." }}</p>
+    <a href="/" class="btn btn-navy mt-2">Return Home</a>
+  </div>
+</div>
+{% endblock %}
+{% block content %}
+<div class="fp-card p-5 text-center mx-auto" style="max-width:480px;">
+  <i class="bi bi-shield-exclamation text-danger display-3"></i>
+  <h2 class="h4 fw-bold mt-3">403 — Access Denied</h2>
+  <p class="text-muted-fp">{{ message or "Administrator privileges required." }}</p>
+  <a href="{{ url_for('pages.dashboard_page') }}" class="btn btn-navy mt-2">Back to Dashboard</a>
+</div>
+{% endblock %}

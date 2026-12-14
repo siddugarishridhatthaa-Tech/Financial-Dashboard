@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Admin — Default Categories{% endblock %}
+{% block page_heading %}Default Categories{% endblock %}
+
+{% block content %}
+<div class="fp-card p-3 mb-4">
+  <h2 class="h6 fw-bold mb-3">Add Default Platform Category</h2>
+  <form id="admCatForm" class="row g-2 align-items-end">
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Type</label>
+      <select id="admCatType" class="form-select form-select-sm">
+        <option value="expense">Expense</option>
+        <option value="income">Income</option>
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label small fw-semibold mb-1">Category Name</label>
+      <input type="text" id="admCatName" class="form-control form-control-sm" required placeholder="e.g. Marketing">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Color</label>
+      <input type="color" id="admCatColor" class="form-control form-control-sm form-control-color" value="#1D4ED8">
+    </div>
+    <div class="col-md-2">
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="admCatBiz">
+        <label class="form-check-label small" for="admCatBiz">Business Exp</label>
+      </div>
+    </div>
+    <div class="col-md-2 d-grid">
+      <button type="submit" class="btn btn-sm btn-navy">Add Category</button>
+    </div>
+  </form>
+</div>
+
+<div class="row g-3">
+  <div class="col-md-6">
+    <div class="fp-card p-3">
+      <h3 class="h6 fw-bold mb-3 text-success">Default Income Categories</h3>
+      <div id="admIncCats" class="small"></div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="fp-card p-3">
+      <h3 class="h6 fw-bold mb-3 text-danger">Default Expense Categories</h3>
+      <div id="admExpCats" class="small"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, escapeHtml, showToast } = window.FinPulse;
+  const loadCats = async () => {
+    const res = await api("/api/admin/categories");
+    const renderList = (elId, items, kind) => {
+      document.getElementById(elId).innerHTML = items.map((c) => `
+        <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+          <div>
+            <span class="badge me-2" style="background:${escapeHtml(c.color)}">&nbsp;</span>
+            <strong>${escapeHtml(c.name)}</strong>
+            ${c.is_active ? "" : '<span class="badge bg-secondary ms-1">Inactive</span>'}
+          </div>
+          ${c.is_active ? `<button class="btn btn-sm btn-outline-danger deact-cat" data-kind="${kind}" data-id="${c.id}">Deactivate</button>` : ""}
+        </div>`).join("");
+    };
+    renderList("admIncCats", res.data.income || [], "income");
+    renderList("admExpCats", res.data.expense || [], "expense");
+    document.querySelectorAll(".deact-cat").forEach((b) => {
+      b.addEventListener("click", async () => {
+        await api(`/api/admin/categories/${b.dataset.kind}/${b.dataset.id}`, { method: "DELETE" });
+        showToast("Category deactivated.");
+        loadCats();
+      });
+    });
+  };
+  document.addEventListener("DOMContentLoaded", () => {
+    loadCats();
+    document.getElementById("admCatForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await api("/api/admin/categories", {
+          method: "POST",
+          body: {
+            type: document.getElementById("admCatType").value,
+            name: document.getElementById("admCatName").value.trim(),
+            color: document.getElementById("admCatColor").value,
+            is_business_expense: document.getElementById("admCatBiz").checked,
+          },
+        });
+        e.target.reset();
+        showToast("Category created.");
+        loadCats();
+      } catch (err) {
+        showToast(err.message, "danger");
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}

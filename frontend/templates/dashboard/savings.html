@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+{% block title %}Savings Goals{% endblock %}
+{% block page_heading %}Savings Goals & Progress{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="fp-card p-3">
+      <div class="small text-muted-fp">Total Target</div>
+      <div class="h4 fw-bold mb-0" id="savTotalTarget">₹0.00</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="fp-card p-3">
+      <div class="small text-muted-fp">Total Saved</div>
+      <div class="h4 fw-bold text-success mb-0" id="savTotalSaved">₹0.00</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="fp-card p-3 d-flex justify-content-between align-items-center">
+      <div>
+        <div class="small text-muted-fp">Remaining Across Goals</div>
+        <div class="h4 fw-bold text-primary mb-0" id="savTotalRem">₹0.00</div>
+      </div>
+      <button class="btn btn-navy btn-sm" id="openNewGoalBtn">+ New Goal</button>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-5">
+    <div class="fp-card p-3 p-md-4 h-100">
+      <h2 class="h6 fw-bold mb-3">Goal Progress Overview</h2>
+      <div class="chart-container" style="height:260px;">
+        <canvas id="goalsProgressChart"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div id="goalsCardsGrid" class="row g-3">
+      <div class="col-12 text-center text-muted-fp py-5">Loading savings goals...</div>
+    </div>
+  </div>
+</div>
+
+<!-- Create / Edit Goal Modal -->
+<div class="modal fade" id="goalModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form id="goalForm" class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold" id="goalModalTitle">Create Savings Goal</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="goalId">
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Goal Title</label>
+          <input type="text" id="goalTitle" class="form-control" required placeholder="e.g. Buy a Laptop or Emergency Fund">
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Target Amount</label>
+            <input type="number" step="0.01" min="1" id="goalTargetAmt" class="form-control" required>
+          </div>
+          <div class="col-md-6" id="goalInitialSavedGroup">
+            <label class="form-label small fw-semibold">Initial Saved Amount</label>
+            <input type="number" step="0.01" min="0" id="goalSavedAmt" class="form-control" value="0">
+          </div>
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Target Completion Date</label>
+            <input type="date" id="goalTargetDate" class="form-control">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Category</label>
+            <input type="text" id="goalCategory" class="form-control" value="General">
+          </div>
+        </div>
+        <div>
+          <label class="form-label small fw-semibold">Notes</label>
+          <textarea id="goalNotes" class="form-control" rows="2"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-navy btn-sm">Save Goal</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Add Contribution Modal -->
+<div class="modal fade" id="contribModal" tabindex="-1">
+  <div class="modal-dialog modal-sm">
+    <form id="contribForm" class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Add Contribution</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="contribGoalId">
+        <div class="small fw-semibold mb-2" id="contribGoalLabel"></div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Amount</label>
+          <input type="number" step="0.01" min="0.01" id="contribAmount" class="form-control" required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Date</label>
+          <input type="date" id="contribDate" class="form-control" required>
+        </div>
+        <div>
+          <label class="form-label small fw-semibold">Note</label>
+          <input type="text" id="contribNote" class="form-control" placeholder="e.g. Monthly savings transfer">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="submit" class="btn btn-success btn-sm w-100">Add Contribution</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, formatMoney, escapeHtml, showToast, loadNotificationBadge } = window.FinPulse;
+  let goalModal = null;
+  let contribModal = null;
+  let goalsChart = null;
+
+  const loadGoals = async () => {
+    try {
+      const res = await api("/api/savings");
+      const s = res.data.summary;
+      document.getElementById("savTotalTarget").textContent = formatMoney(s.total_target);
+      document.getElementById("savTotalSaved").textContent = formatMoney(s.total_saved);
+      document.getElementById("savTotalRem").textContent = formatMoney(s.total_remaining);
+
+      const items = res.data.items || [];
+      const grid = document.getElementById("goalsCardsGrid");
+
+      if (!items.length) {
+        grid.innerHTML = `<div class="col-12"><div class="fp-card p-5 text-center text-muted-fp">No savings goals yet. Click <strong>+ New Goal</strong> to begin.</div></div>`;
+      } else {
+        grid.innerHTML = items.map((g) => `
+          <div class="col-md-6">
+            <div class="fp-card p-3 h-100">
+              <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                  <h3 class="h6 fw-bold mb-0">${escapeHtml(g.title)}</h3>
+                  <small class="text-muted-fp">${escapeHtml(g.category)}${g.target_date ? " · Due " + escapeHtml(g.target_date) : ""}</small>
+                </div>
+                <span class="badge ${g.status === "completed" ? "bg-success" : "bg-primary"}">${escapeHtml(g.status)}</span>
+              </div>
+              <div class="small my-2">
+                <div class="d-flex justify-content-between mb-1">
+                  <span>Saved: <strong>${formatMoney(g.saved_amount)}</strong></span>
+                  <span>Target: <strong>${formatMoney(g.target_amount)}</strong></span>
+                </div>
+                <div class="progress" style="height:8px;">
+                  <div class="progress-bar ${g.status === "completed" ? "bg-success" : "bg-primary"}" style="width:${Math.min(100, g.progress_percent)}%"></div>
+                </div>
+                <div class="d-flex justify-content-between mt-1 text-muted-fp" style="font-size:0.78rem;">
+                  <span>Remaining: ${formatMoney(g.remaining_amount)}</span>
+                  <span>${g.progress_percent}%</span>
+                </div>
+              </div>
+              <div class="d-flex gap-1 mt-3">
+                <button class="btn btn-sm btn-outline-success flex-fill contrib-btn" data-id="${g.id}" data-title="${escapeHtml(g.title)}">+ Contribute</button>
+                <button class="btn btn-sm btn-outline-primary edit-g-btn" data-goal='${escapeHtml(JSON.stringify(g))}'><i class="bi bi-pencil"></i></button>
+                <button class="btn btn-sm btn-outline-danger del-g-btn" data-id="${g.id}"><i class="bi bi-trash"></i></button>
+              </div>
+            </div>
+          </div>`).join("");
+      }
+
+      if (goalsChart) goalsChart.destroy();
+      goalsChart = new Chart(document.getElementById("goalsProgressChart"), {
+        type: "bar",
+        data: {
+          labels: items.length ? items.map((g) => g.title) : ["No Goals"],
+          datasets: [
+            { label: "Saved", data: items.length ? items.map((g) => g.saved_amount) : [0], backgroundColor: "#16A34A", borderRadius: 5 },
+            { label: "Remaining", data: items.length ? items.map((g) => g.remaining_amount) : [0], backgroundColor: "#CBD5E1", borderRadius: 5 },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { x: { stacked: true }, y: { stacked: true } },
+        },
+      });
+
+      grid.querySelectorAll(".contrib-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          document.getElementById("contribGoalId").value = b.dataset.id;
+          document.getElementById("contribGoalLabel").textContent = b.dataset.title;
+          document.getElementById("contribAmount").value = "";
+          document.getElementById("contribDate").value = new Date().toISOString().slice(0, 10);
+          document.getElementById("contribNote").value = "";
+          contribModal.show();
+        });
+      });
+      grid.querySelectorAll(".edit-g-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          const g = JSON.parse(b.dataset.goal);
+          document.getElementById("goalId").value = g.id;
+          document.getElementById("goalTitle").value = g.title;
+          document.getElementById("goalTargetAmt").value = g.target_amount;
+          document.getElementById("goalTargetDate").value = g.target_date || "";
+          document.getElementById("goalCategory").value = g.category;
+          document.getElementById("goalNotes").value = g.notes || "";
+          document.getElementById("goalInitialSavedGroup").classList.add("d-none");
+          document.getElementById("goalModalTitle").textContent = "Edit Savings Goal";
+          goalModal.show();
+        });
+      });
+      grid.querySelectorAll(".del-g-btn").forEach((b) => {
+        b.addEventListener("click", async () => {
+          if (!confirm("Delete this savings goal?")) return;
+          try {
+            await api(`/api/savings/${b.dataset.id}`, { method: "DELETE" });
+            showToast("Goal deleted.");
+            loadGoals();
+          } catch (err) {
+            showToast(err.message, "danger");
+          }
+        });
+      });
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    goalModal = new bootstrap.Modal(document.getElementById("goalModal"));
+    contribModal = new bootstrap.Modal(document.getElementById("contribModal"));
+
+    document.getElementById("openNewGoalBtn").addEventListener("click", () => {
+      document.getElementById("goalForm").reset();
+      document.getElementById("goalId").value = "";
+      document.getElementById("goalInitialSavedGroup").classList.remove("d-none");
+      document.getElementById("goalModalTitle").textContent = "Create Savings Goal";
+      goalModal.show();
+    });
+
+    document.getElementById("goalForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("goalId").value;
+      const body = {
+        title: document.getElementById("goalTitle").value.trim(),
+        target_amount: document.getElementById("goalTargetAmt").value,
+        target_date: document.getElementById("goalTargetDate").value || null,
+        category: document.getElementById("goalCategory").value.trim() || "General",
+        notes: document.getElementById("goalNotes").value.trim(),
+      };
+      if (!id) {
+        body.saved_amount = document.getElementById("goalSavedAmt").value || 0;
+      }
+      try {
+        await api(id ? `/api/savings/${id}` : "/api/savings", { method: id ? "PUT" : "POST", body });
+        goalModal.hide();
+        showToast("Savings goal saved.");
+        loadGoals();
+      } catch (err) {
+        showToast(err.message, "danger");
+      }
+    });
+
+    document.getElementById("contribForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const gid = document.getElementById("contribGoalId").value;
+      try {
+        await api(`/api/savings/${gid}/contribute`, {
+          method: "POST",
+          body: {
+            amount: document.getElementById("contribAmount").value,
+            contribution_date: document.getElementById("contribDate").value,
+            note: document.getElementById("contribNote").value.trim(),
+          },
+        });
+        contribModal.hide();
+        showToast("Contribution recorded!");
+        loadNotificationBadge();
+        loadGoals();
+      } catch (err) {
+        showToast(err.message, "danger");
+      }
+    });
+
+    loadGoals();
+  });
+})();
+</script>
+{% endblock %}

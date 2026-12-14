@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% block title %}Budget Management{% endblock %}
+{% block page_heading %}Budget Management{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+  <div class="d-flex align-items-center gap-2">
+    <select id="budgetMonth" class="form-select form-select-sm" style="width:auto;"></select>
+    <select id="budgetYear" class="form-select form-select-sm" style="width:auto;"></select>
+  </div>
+  <button class="btn btn-navy btn-sm" id="openBudgetModalBtn">
+    <i class="bi bi-plus-circle me-1"></i> Create Budget
+  </button>
+</div>
+
+<div id="budgetsGrid" class="row g-3">
+  <div class="col-12 text-center text-muted-fp py-5">Loading budgets...</div>
+</div>
+
+<!-- Create / Edit Budget Modal -->
+<div class="modal fade" id="budgetModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form id="budgetForm" class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold" id="budgetModalTitle">Create Monthly Budget</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="budgetId">
+        <div class="mb-3" id="budgetCategoryGroup">
+          <label class="form-label small fw-semibold">Scope / Category</label>
+          <select id="budgetCategory" class="form-select">
+            <option value="ALL">Monthly Overall Budget (All Expenses)</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Budget Amount</label>
+          <input type="number" step="0.01" min="0.01" id="budgetAmount" class="form-control" required placeholder="e.g. 30000">
+        </div>
+        <div class="alert alert-info small py-2 mb-0">
+          Automated alerts trigger once at <strong>50%</strong>, <strong>80%</strong>, <strong>100%</strong>, and when <strong>exceeded</strong>.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-navy btn-sm">Save Budget</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, formatMoney, escapeHtml, showToast, loadNotificationBadge } = window.FinPulse;
+  let modal = null;
+  const now = new Date();
+  const months = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+  const loadBudgets = async () => {
+    const m = document.getElementById("budgetMonth").value;
+    const y = document.getElementById("budgetYear").value;
+    try {
+      const res = await api(`/api/budgets?month=${m}&year=${y}`);
+      const items = res.data.items || [];
+      const grid = document.getElementById("budgetsGrid");
+      if (!items.length) {
+        grid.innerHTML = `<div class="col-12"><div class="fp-card p-5 text-center text-muted-fp">No budgets configured for ${months[m - 1]} ${y}. Click <strong>Create Budget</strong> to start tracking.</div></div>`;
+        return;
+      }
+      grid.innerHTML = items.map((b) => {
+        const pct = Math.min(100, b.utilization_percent);
+        const badgeMap = {
+          healthy: ["bg-success", "Healthy"],
+          notice: ["bg-info", "50%+ Used"],
+          warning: ["bg-warning text-dark", "80%+ Warning"],
+          limit_reached: ["bg-warning text-dark", "100% Reached"],
+          exceeded: ["bg-danger", "Exceeded"],
+        };
+        const [badgeCls, badgeText] = badgeMap[b.status] || ["bg-secondary", b.status];
+        const barCls = b.utilization_percent > 100 ? "bg-danger" : b.utilization_percent >= 80 ? "bg-warning" : "bg-success";
+        return `
+          <div class="col-md-6 col-xl-4">
+            <div class="fp-card p-4 h-100">
+              <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                  <h3 class="h6 fw-bold mb-0">${escapeHtml(b.category)}</h3>
+                  <small class="text-muted-fp">${months[b.month - 1]} ${b.year}</small>
+                </div>
+                <span class="badge ${badgeCls}">${badgeText}</span>
+              </div>
+              <div class="my-3">
+                <div class="d-flex justify-content-between small mb-1">
+                  <span>Spent: <strong>${formatMoney(b.spent)}</strong></span>
+                  <span>Budget: <strong>${formatMoney(b.amount)}</strong></span>
+                </div>
+                <div class="progress" style="height:10px;">
+                  <div class="progress-bar ${barCls}" style="width:${pct}%"></div>
+                </div>
+              </div>
+              <div class="d-flex justify-content-between align-items-center small">
+                <span class="${b.remaining >= 0 ? "text-success" : "text-danger"} fw-semibold">
+                  Remaining: ${formatMoney(b.remaining)}
+                </span>
+                <div>
+                  <button class="btn btn-sm btn-outline-primary me-1 edit-b-btn" data-id="${b.id}" data-amt="${b.amount}" data-cat="${escapeHtml(b.category)}"><i class="bi bi-pencil"></i></button>
+                  <button class="btn btn-sm btn-outline-danger del-b-btn" data-id="${b.id}"><i class="bi bi-trash"></i></button>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      }).join("");
+
+      grid.querySelectorAll(".edit-b-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.getElementById("budgetId").value = btn.dataset.id;
+          document.getElementById("budgetAmount").value = btn.dataset.amt;
+          document.getElementById("budgetCategoryGroup").classList.add("d-none");
+          document.getElementById("budgetModalTitle").textContent = `Edit ${btn.dataset.cat}`;
+          modal.show();
+        });
+      });
+
+      grid.querySelectorAll(".del-b-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          if (!confirm("Delete this budget?")) return;
+          try {
+            await api(`/api/budgets/${btn.dataset.id}`, { method: "DELETE" });
+            showToast("Budget deleted.");
+            loadBudgets();
+          } catch (err) {
+            showToast(err.message, "danger");
+          }
+        });
+      });
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  };
+
+  document.addEventListener("DOMContentLoaded", async () => {
+    modal = new bootstrap.Modal(document.getElementById("budgetModal"));
+    const mSel = document.getElementById("budgetMonth");
+    const ySel = document.getElementById("budgetYear");
+    months.forEach((name, idx) => {
+      mSel.insertAdjacentHTML("beforeend", `<option value="${idx + 1}" ${idx + 1 === now.getMonth() + 1 ? "selected" : ""}>${name}</option>`);
+    });
+    for (let yr = now.getFullYear() - 2; yr <= now.getFullYear() + 2; yr++) {
+      ySel.insertAdjacentHTML("beforeend", `<option value="${yr}" ${yr === now.getFullYear() ? "selected" : ""}>${yr}</option>`);
+    }
+
+    const catRes = await api("/api/expenses/categories");
+    const catSel = document.getElementById("budgetCategory");
+    (catRes.data.categories || []).forEach((c) => {
+      catSel.insertAdjacentHTML("beforeend", `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`);
+    });
+
+    mSel.addEventListener("change", loadBudgets);
+    ySel.addEventListener("change", loadBudgets);
+
+    document.getElementById("openBudgetModalBtn").addEventListener("click", () => {
+      document.getElementById("budgetForm").reset();
+      document.getElementById("budgetId").value = "";
+      document.getElementById("budgetCategoryGroup").classList.remove("d-none");
+      document.getElementById("budgetModalTitle").textContent = "Create Monthly Budget";
+      modal.show();
+    });
+
+    document.getElementById("budgetForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("budgetId").value;
+      const body = {
+        amount: document.getElementById("budgetAmount").value,
+        month: Number(mSel.value),
+        year: Number(ySel.value),
+      };
+      if (!id) {
+        const cat = document.getElementById("budgetCategory").value;
+        body.category = cat;
+        body.is_overall = cat === "ALL";
+      }
+      try {
+        const res = await api(id ? `/api/budgets/${id}` : "/api/budgets", {
+          method: id ? "PUT" : "POST",
+          body,
+        });
+        modal.hide();
+        showToast(res.message);
+        if (res.data.triggered_alerts && res.data.triggered_alerts.length) {
+          loadNotificationBadge();
+        }
+        loadBudgets();
+      } catch (err) {
+        showToast(err.message, "danger");
+      }
+    });
+
+    loadBudgets();
+  });
+})();
+</script>
+{% endblock %}

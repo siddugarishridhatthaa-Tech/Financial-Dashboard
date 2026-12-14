@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}AI Financial Assistant{% endblock %}
+{% block page_heading %}AI Financial Assistant & Forecasting{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <div class="fp-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h6 fw-bold mb-0"><i class="bi bi-stars text-primary me-1"></i> Monthly AI Financial Summary</h2>
+        <span class="badge text-bg-light border" id="aiProviderBadge">Loading...</span>
+      </div>
+      <p id="aiSummaryText" class="mb-3">Analyzing your database transactions...</p>
+
+      <h3 class="h6 fw-bold mt-3 mb-2">Savings Recommendations</h3>
+      <div id="aiRecommendations" class="small"></div>
+
+      <h3 class="h6 fw-bold mt-3 mb-2">Unusual Spending Detection</h3>
+      <div id="aiAnomalies" class="small"></div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="fp-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h6 fw-bold mb-0">Expense & Revenue Forecast</h2>
+        <span class="badge text-bg-secondary">Statistical Estimate</span>
+      </div>
+      <p class="small text-muted-fp" id="aiForecastDisclaimer"></p>
+      <div class="row g-2 mb-3">
+        <div class="col-6">
+          <div class="p-2 rounded border text-center">
+            <div class="small text-muted-fp">Est. Next Income</div>
+            <div class="h5 fw-bold text-success mb-0" id="fcIncome">₹0.00</div>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="p-2 rounded border text-center">
+            <div class="small text-muted-fp">Est. Next Expenses</div>
+            <div class="h5 fw-bold text-danger mb-0" id="fcExpense">₹0.00</div>
+          </div>
+        </div>
+      </div>
+      <div class="chart-container" style="height:200px;"><canvas id="aiForecastChart"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- AI Chat Assistant -->
+<div class="fp-card p-4">
+  <h2 class="h6 fw-bold mb-2"><i class="bi bi-chat-dots-fill text-primary me-1"></i> Ask FinPulse AI</h2>
+  <p class="small text-muted-fp mb-3">Grounded strictly in your authenticated financial records — never invents transactions.</p>
+
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    {% for prompt in [
+      "How much did I spend this month?",
+      "What is my biggest expense category?",
+      "How much money did I save?",
+      "Can I reduce my shopping expenses?",
+      "Predict my expenses for next month.",
+      "How much income do I need to reach my savings goal?"
+    ] %}
+    <button type="button" class="btn btn-sm btn-outline-primary quick-ai-prompt">{{ prompt }}</button>
+    {% endfor %}
+  </div>
+
+  <div id="aiChatBox" class="ai-chat-box mb-3">
+    <div class="chat-msg assistant">
+      Hello! Ask me about your monthly income, expenses, top spending categories, savings goals, or next-month estimates.
+    </div>
+  </div>
+
+  <form id="aiChatForm" class="d-flex gap-2">
+    <input type="text" id="aiChatInput" class="form-control" placeholder="Ask a question about your finances..." required>
+    <button type="submit" class="btn btn-navy px-4">Ask</button>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const { api, formatMoney, escapeHtml, showToast } = window.FinPulse;
+  let fcChart = null;
+
+  const loadInsights = async () => {
+    try {
+      const [insRes, fcRes] = await Promise.all([
+        api("/api/ai/insights"),
+        api("/api/ai/predict", { method: "POST", body: { horizon_months: 3 } }),
+      ]);
+      const d = insRes.data;
+      document.getElementById("aiProviderBadge").textContent = `Mode: ${d.provider}`;
+      document.getElementById("aiSummaryText").textContent = d.monthly_summary;
+
+      const recs = (d.spending_analysis && d.spending_analysis.savings_recommendations) || [];
+      document.getElementById("aiRecommendations").innerHTML = recs.length
+        ? recs.map((r) => `<div class="p-2 mb-2 rounded border-start border-4 border-success" style="background:var(--fp-surface-alt);">${escapeHtml(r.recommendation)}</div>`).join("")
+        : `<div class="text-muted-fp">No additional savings adjustments flagged right now.</div>`;
+
+      const anoms = (d.spending_analysis && d.spending_analysis.unusual_transactions) || [];
+      document.getElementById("aiAnomalies").innerHTML = anoms.length
+        ? anoms.map((a) => `<div class="p-2 mb-2 rounded border-start border-4 border-warning" style="background:var(--fp-surface-alt);"><strong>${escapeHtml(a.title)}</strong> (${escapeHtml(a.category)}): ${formatMoney(a.amount)} — ${a.ratio}x your average of ${formatMoney(a.historical_average)}.</div>`).join("")
+        : `<div class="text-muted-fp">No unusual spending spikes detected.</div>`;
+
+      const fc = fcRes.data;
+      document.getElementById("aiForecastDisclaimer").textContent = fc.disclaimer || fc.message || "";
+      document.getElementById("fcIncome").textContent = formatMoney(fc.predicted_next_month_income || 0);
+      document.getElementById("fcExpense").textContent = formatMoney(fc.predicted_next_month_expenses || 0);
+
+      const preds = fc.predictions || [];
+      if (fcChart) fcChart.destroy();
+      fcChart = new Chart(document.getElementById("aiForecastChart"), {
+        type: "bar",
+        data: {
+          labels: preds.length ? preds.map((p) => p.label) : ["No Data"],
+          datasets: [
+            { label: "Est. Income", data: preds.map((p) => p.estimated_income), backgroundColor: "#16A34A" },
+            { label: "Est. Expenses", data: preds.map((p) => p.estimated_expenses), backgroundColor: "#DC2626" },
+          ],
+        },
+        options: { responsive: true, maintainAspectRatio: false },
+      });
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  };
+
+  const askQuestion = async (question) => {
+    const box = document.getElementById("aiChatBox");
+    box.insertAdjacentHTML("beforeend", `<div class="chat-msg user">${escapeHtml(question)}</div>`);
+    box.scrollTop = box.scrollHeight;
+    try {
+      const res = await api("/api/ai/chat", { method: "POST", body: { question } });
+      box.insertAdjacentHTML("beforeend", `<div class="chat-msg assistant">${escapeHtml(res.data.answer)}</div>`);
+      box.scrollTop = box.scrollHeight;
+    } catch (err) {
+      showToast(err.message, "danger");
+    }
+  };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    loadInsights();
+    document.querySelectorAll(".quick-ai-prompt").forEach((btn) => {
+      btn.addEventListener("click", () => askQuestion(btn.textContent.trim()));
+    });
+    document.getElementById("aiChatForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = document.getElementById("aiChatInput");
+      const q = input.value.trim();
+      if (!q) return;
+      input.value = "";
+      askQuestion(q);
+    });
+  });
+})();
+</script>
+{% endblock %}
