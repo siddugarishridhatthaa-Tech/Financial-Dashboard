@@ -1,4 +1,5 @@
 from decimal import Decimal
+import re
 
 from flask import Blueprint, request
 from flask_login import current_user
@@ -215,6 +216,10 @@ def create_default_category():
         name = sanitize_text(payload.get("name"), max_length=100, required=True, field_name="name")
         icon = sanitize_text(payload.get("icon") or "bi-tag", max_length=50, required=True, field_name="icon")
         color = sanitize_text(payload.get("color") or "#1D4ED8", max_length=20, required=True, field_name="color")
+        if not re.match(r"^[a-zA-Z0-9_-]{1,50}$", icon):
+            raise ValueError("Invalid icon identifier.")
+        if not re.match(r"^#[0-9A-Fa-f]{6}$", color):
+            raise ValueError("color must be a valid 6-digit hex code (e.g. #1D4ED8).")
     except ValueError as exc:
         return error_response(str(exc), 400)
 

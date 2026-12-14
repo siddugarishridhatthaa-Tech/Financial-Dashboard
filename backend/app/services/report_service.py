@@ -20,6 +20,20 @@ from app.services.finance_service import _q, calculate_financial_summary
 from app.utils.validators import parse_iso_date
 
 
+ALLOWED_REPORT_TYPES = {
+    "daily",
+    "weekly",
+    "monthly",
+    "quarterly",
+    "yearly",
+    "income",
+    "expense",
+    "profit_loss",
+    "cash_flow",
+    "savings",
+}
+
+
 def resolve_report_period(
     report_type: str = "monthly",
     year: int | None = None,
@@ -30,6 +44,8 @@ def resolve_report_period(
 ) -> tuple[date, date, str]:
     today = date.today()
     rt = (report_type or "monthly").strip().lower()
+    if rt not in ALLOWED_REPORT_TYPES:
+        raise ValueError("Invalid report type requested.")
 
     if start_date_str and end_date_str:
         s = parse_iso_date(start_date_str, "start_date")

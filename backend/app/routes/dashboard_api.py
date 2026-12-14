@@ -10,6 +10,7 @@ from app.services.finance_service import (
     calculate_financial_summary,
     get_budget_spent,
     get_upcoming_bills,
+    process_due_recurring_transactions,
     resolve_date_range,
 )
 from app.utils.decorators import active_user_required
@@ -28,6 +29,9 @@ def get_summary():
         start_date, end_date, resolved_period = resolve_date_range(period, start_str, end_str)
     except ValueError as exc:
         return error_response(str(exc), 400)
+
+    sym = current_user.settings.currency_symbol if current_user.settings else "₹"
+    process_due_recurring_transactions(current_user.id, currency_symbol=sym)
 
     summary = calculate_financial_summary(current_user.id, start_date, end_date)
     summary["period"]["filter"] = resolved_period

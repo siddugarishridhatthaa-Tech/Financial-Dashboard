@@ -67,7 +67,9 @@ def log_audit_event(
     ip_addr = None
     ua = None
     try:
-        ip_addr = request.headers.get("X-Forwarded-For", request.remote_addr)
+        forwarded = request.headers.get("X-Forwarded-For", "")
+        first_ip = forwarded.split(",")[0].strip()
+        ip_addr = first_ip or request.remote_addr
         ua = (request.user_agent.string or "")[:255] if request.user_agent else None
     except RuntimeError:
         pass

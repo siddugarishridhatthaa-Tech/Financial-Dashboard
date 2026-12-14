@@ -3,6 +3,7 @@ from flask_login import current_user
 
 from app.extensions import db
 from app.models import RecurringTransaction
+from app.services.finance_service import process_due_recurring_transactions
 from app.utils.decorators import active_user_required
 from app.utils.responses import error_response, success_response
 from app.utils.validators import parse_decimal_amount, parse_iso_date, sanitize_text
@@ -58,6 +59,14 @@ def create_recurring():
     db.session.add(item)
     db.session.commit()
     return success_response({"item": item.to_dict()}, "Recurring bill scheduled.", 201)
+
+
+@recurring_api_bp.post("/process")
+@active_user_required
+def process_due():
+    sym = current_user.settings.currency_symbol if current_user.settings else "₹"
+    posted = process_due_recurring_transactions(current_user.id, currency_symbol=sym)
+    return success_response({"posted": posted, "count": len(posted)}, f"Processed {len(posted)} due recurring transaction(s).")
 
 
 @recurring_api_bp.delete("/<int:item_id>")

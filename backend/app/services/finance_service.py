@@ -488,3 +488,66 @@ def get_upcoming_bills(user_id: int, limit: int = 5) -> list[dict]:
         .all()
     )
     return [item.to_dict() for item in items]
+
+
+def _advance_due_date(current_due: date, frequency: str) -> date:
+    freq = (frequency or "monthly").lower()
+    if freq == "daily":
+        return current_due + timedelta(days=1)
+    if freq == "weekly":
+        return current_due + timedelta(days=7)
+    if freq == "quarterly":
+        m = current_due.month + 3
+        y = current_due.year + (m - 1) // 12
+        m = ((m - 1) % 12) + 1
+        return date(y, m, min(current_due.day, calendar.monthrange(y, m)[1]))
+    if freq == "yearly":
+        y = current_due.year + 1
+        return date(y, current_due.month, min(current_due.day, calendar.monthrange(y, current_due.month)[1]))
+    # monthly
+    m = current_due.month + 1
+    y = current_due.year + (m - 1) // 12
+    m = ((m - 1) % 12) + 1
+    return date(y, m, min(current_due.day, calendar.monthrange(y, m)[1]))
+
+
+def process_due_recurring_transactions(user_id: int, today: date | None = None, currency_symbol: str = "₹") -> list[dict]:
+    ref = today or date.today()
+    due_items = RecurringTransaction.query.filter(
+        RecurringTransaction.user_id == user_id,
+        RecurringTransaction.is_active.is_(True),
+        RecurringTransaction.next_due_date <= ref,
+    ).all()
+
+    posted = []
+    for item in due_items:
+        safety_counter = 0
+        while item.next_due_date <= ref and safety_counter < 12:
+            safety_counter += 1
+            due_dt = item.next_due_date
+            ref_code = f"rec:{item.id}:{due_dt.isoformat()}"
+            exists = Transaction.query.filter_by(user_id=user_id, reference_code=ref_code).first()
+            if not exists:
+                is_biz = item.category_name.lower() in {"business revenue", "business expenses", "rent", "electricity"}
+                tx = Transaction(
+                    user_id=user_id,
+                    transaction_type=item.transaction_type,
+                    category_name=item.category_name,
+                    title=item.title,
+                    amount=_q(item.amount),
+                    description=item.notes or f"Auto-posted recurring {item.frequency} entry",
+                    transaction_date=due_dt,
+                    payment_method=item.payment_method,
+                    is_business=is_biz,
+                    reference_code=ref_code,
+                )
+                db.session.add(tx)
+                db.session.flush()
+                if item.transaction_type == "expense":
+                    evaluate_budget_alerts_for_period(user_id, due_dt.year, due_dt.month, currency_symbol)
+                posted.append(tx.to_dict())
+            item.next_due_date = _advance_due_date(due_dt, item.frequency)
+
+    if posted:
+        db.session.commit()
+    return posted
