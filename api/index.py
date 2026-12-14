@@ -17,9 +17,9 @@ from app.services.seed_service import (  # noqa: E402
     seed_reference_data,
 )
 
-app = create_app(os.getenv("FLASK_ENV", "production"))
+flask_app = create_app(os.getenv("FLASK_ENV", "production"))
 
-with app.app_context():
+with flask_app.app_context():
     db.create_all()
     try:
         seed_reference_data()
@@ -28,3 +28,17 @@ with app.app_context():
             seed_demo_business_owner()
     except IntegrityError:
         db.session.rollback()
+
+
+def _vercel_path_fix(wsgi_app):
+    def middleware(environ, start_response):
+        path = environ.get("PATH_INFO", "")
+        if path in ("/api/index", "/api/index.py"):
+            environ["PATH_INFO"] = "/"
+        return wsgi_app(environ, start_response)
+
+    return middleware
+
+
+flask_app.wsgi_app = _vercel_path_fix(flask_app.wsgi_app)
+app = flask_app
