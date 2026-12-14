@@ -96,11 +96,13 @@ class TestingConfig(BaseConfig):
 class ProductionConfig(BaseConfig):
     DEBUG = False
     SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "True").lower() == "true"
-    SQLALCHEMY_DATABASE_URI = (
-        _build_mysql_uri()
-        if _has_mysql_env()
-        else f"sqlite:///{(PROJECT_ROOT / 'instance' / 'finpulse_prod.db').as_posix()}"
-    )
+    if _has_mysql_env():
+        SQLALCHEMY_DATABASE_URI = _build_mysql_uri()
+    elif os.getenv("VERCEL"):
+        SQLALCHEMY_DATABASE_URI = "sqlite:////tmp/finpulse_prod.db"
+        SQLALCHEMY_ENGINE_OPTIONS = {}
+    else:
+        SQLALCHEMY_DATABASE_URI = f"sqlite:///{(PROJECT_ROOT / 'instance' / 'finpulse_prod.db').as_posix()}"
 
 
 config_by_name = {

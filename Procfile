@@ -1,1 +1,1 @@
-web: gunicorn --preload -w 2 --threads 4 -b 0.0.0.0:$PORT wsgi:app
+web: gunicorn -c gunicorn.conf.py wsgi:app
