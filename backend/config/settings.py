@@ -72,6 +72,15 @@ class BaseConfig:
     ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
     ADMIN_NAME = os.getenv("ADMIN_NAME", "Platform Administrator")
 
+    # Optional SMTP Email Configuration (for password reset links)
+    SMTP_HOST = os.getenv("SMTP_HOST", "").strip()
+    SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_USER = os.getenv("SMTP_USER", "").strip()
+    SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "").strip()
+    SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "True").lower() == "true"
+    SMTP_FROM = os.getenv("SMTP_FROM", "").strip()
+    APP_BASE_URL = os.getenv("APP_BASE_URL", "").strip()
+
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 
 

@@ -3,6 +3,7 @@ from flask_login import current_user, login_required, login_user, logout_user
 from flask_wtf.csrf import generate_csrf
 
 from app.extensions import db, limiter
+from app.models import UserSetting
 from app.services.auth_service import (
     authenticate_user,
     change_user_password,
@@ -11,6 +12,7 @@ from app.services.auth_service import (
     register_user,
     reset_password_with_token,
 )
+from app.services.email_service import send_password_reset_email
 from app.utils.decorators import active_user_required
 from app.utils.responses import error_response, success_response
 from app.utils.validators import ALLOWED_ACCOUNT_TYPES, parse_decimal_amount, sanitize_text
@@ -87,10 +89,13 @@ def forgot_password():
         return error_response(str(exc), 400)
 
     response_data = {}
-    # Only expose reset token in local development/testing mode when no SMTP server is configured
-    if user and raw_token and (current_app.debug or current_app.testing):
-        response_data["reset_token"] = raw_token
-        response_data["reset_url"] = f"/reset-password?token={raw_token}"
+    email_sent = False
+    if user and raw_token:
+        email_sent = send_password_reset_email(user.email, user.full_name, raw_token)
+        # Only expose reset token in local development/testing mode when SMTP is not configured
+        if not email_sent and (current_app.debug or current_app.testing):
+            response_data["reset_token"] = raw_token
+            response_data["reset_url"] = f"/reset-password?token={raw_token}"
 
     return success_response(
         response_data,
@@ -137,6 +142,10 @@ def update_profile():
             current_user.account_type = acct
 
         settings = current_user.settings
+        if not settings:
+            settings = UserSetting(user_id=current_user.id)
+            db.session.add(settings)
+            db.session.flush()
         if settings:
             if "currency_code" in payload:
                 code = sanitize_text(payload["currency_code"], max_length=10, required=True, field_name="currency_code").upper()

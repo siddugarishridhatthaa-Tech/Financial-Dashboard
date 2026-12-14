@@ -4,6 +4,7 @@ import io
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
+from xml.sax.saxutils import escape as xml_escape
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -165,10 +166,10 @@ def generate_pdf_report(report_data: dict) -> bytes:
     code = report_data.get("currency_code", "INR")
     summary = report_data["summary"]
 
-    elements.append(Paragraph(f"<b>{report_data['title']}</b>", styles["Title"]))
+    elements.append(Paragraph(f"<b>{xml_escape(str(report_data['title']))}</b>", styles["Title"]))
     elements.append(
         Paragraph(
-            f"Account: {report_data['generated_for']} &nbsp;|&nbsp; Period: {report_data['start_date']} to {report_data['end_date']}",
+            f"Account: {xml_escape(str(report_data['generated_for']))} &nbsp;|&nbsp; Period: {xml_escape(str(report_data['start_date']))} to {xml_escape(str(report_data['end_date']))}",
             styles["Normal"],
         )
     )

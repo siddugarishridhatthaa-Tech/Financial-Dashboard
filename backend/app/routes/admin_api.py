@@ -242,6 +242,29 @@ def create_default_category():
     return success_response({"category": cat.to_dict()}, "Default category created.", 201)
 
 
+@admin_api_bp.put("/categories/<string:kind>/<int:cat_id>")
+@admin_required
+def toggle_default_category(kind: str, cat_id: int):
+    if kind == "income":
+        cat = IncomeCategory.query.filter(IncomeCategory.id == cat_id, IncomeCategory.user_id.is_(None)).first()
+    elif kind == "expense":
+        cat = ExpenseCategory.query.filter(ExpenseCategory.id == cat_id, ExpenseCategory.user_id.is_(None)).first()
+    else:
+        return error_response("Invalid category type.", 400)
+
+    if not cat:
+        return error_response("Category not found.", 404)
+
+    payload = request.get_json(silent=True) or {}
+    if "is_active" in payload:
+        cat.is_active = bool(payload["is_active"])
+    if "name" in payload:
+        cat.name = sanitize_text(payload["name"], max_length=100, required=True, field_name="name")
+    log_audit_event("admin.category_updated", actor_user_id=current_user.id, entity_type=f"{kind}_category", entity_id=cat.id)
+    db.session.commit()
+    return success_response({"category": cat.to_dict()}, "Category updated.")
+
+
 @admin_api_bp.delete("/categories/<string:kind>/<int:cat_id>")
 @admin_required
 def delete_default_category(kind: str, cat_id: int):

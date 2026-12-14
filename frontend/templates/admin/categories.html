@@ -63,7 +63,9 @@
             <strong>${escapeHtml(c.name)}</strong>
             ${c.is_active ? "" : '<span class="badge bg-secondary ms-1">Inactive</span>'}
           </div>
-          ${c.is_active ? `<button class="btn btn-sm btn-outline-danger deact-cat" data-kind="${kind}" data-id="${c.id}">Deactivate</button>` : ""}
+          ${c.is_active
+            ? `<button class="btn btn-sm btn-outline-danger deact-cat" data-kind="${kind}" data-id="${c.id}">Deactivate</button>`
+            : `<button class="btn btn-sm btn-outline-success react-cat" data-kind="${kind}" data-id="${c.id}">Activate</button>`}
         </div>`).join("");
     };
     renderList("admIncCats", res.data.income || [], "income");
@@ -72,6 +74,13 @@
       b.addEventListener("click", async () => {
         await api(`/api/admin/categories/${b.dataset.kind}/${b.dataset.id}`, { method: "DELETE" });
         showToast("Category deactivated.");
+        loadCats();
+      });
+    });
+    document.querySelectorAll(".react-cat").forEach((b) => {
+      b.addEventListener("click", async () => {
+        await api(`/api/admin/categories/${b.dataset.kind}/${b.dataset.id}`, { method: "PUT", body: { is_active: true } });
+        showToast("Category activated.");
         loadCats();
       });
     });

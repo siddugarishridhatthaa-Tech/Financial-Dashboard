@@ -81,10 +81,24 @@
               <div class="fw-semibold">${escapeHtml(b.title)}</div>
               <div class="text-muted-fp" style="font-size:0.78rem;">Due ${escapeHtml(b.next_due_date)} · ${escapeHtml(b.frequency)}</div>
             </div>
-            <div class="fw-bold text-danger">${formatMoney(b.amount)}</div>
+            <div class="d-flex align-items-center gap-2">
+              <span class="fw-bold text-danger">${formatMoney(b.amount)}</span>
+              <button class="btn btn-sm btn-outline-danger py-0 px-1 del-bill-btn" data-id="${b.id}" title="Remove bill"><i class="bi bi-x"></i></button>
+            </div>
           </div>`
         )
         .join("");
+      billsEl.querySelectorAll(".del-bill-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            await api(`/api/recurring/${btn.dataset.id}`, { method: "DELETE" });
+            showToast("Scheduled bill removed.");
+            loadDashboard();
+          } catch (err) {
+            showToast(err.message, "danger");
+          }
+        });
+      });
     }
 
     // Budgets

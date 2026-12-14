@@ -172,6 +172,16 @@
                 <button class="btn btn-sm btn-outline-primary edit-g-btn" data-goal='${escapeHtml(JSON.stringify(g))}'><i class="bi bi-pencil"></i></button>
                 <button class="btn btn-sm btn-outline-danger del-g-btn" data-id="${g.id}"><i class="bi bi-trash"></i></button>
               </div>
+              ${(g.contributions && g.contributions.length) ? `
+              <div class="mt-2 pt-2 border-top" style="font-size:0.76rem;">
+                <div class="text-muted-fp fw-semibold mb-1">Recent Contributions</div>
+                ${g.contributions.slice(0, 3).map((c) => `
+                  <div class="d-flex justify-content-between text-muted-fp">
+                    <span>${escapeHtml(c.contribution_date)} ${c.note ? "· " + escapeHtml(c.note) : ""}</span>
+                    <span class="text-success fw-semibold">+${formatMoney(c.amount)}</span>
+                  </div>
+                `).join("")}
+              </div>` : ""}
             </div>
           </div>`).join("");
       }
