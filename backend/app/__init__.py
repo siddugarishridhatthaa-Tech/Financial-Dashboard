@@ -4,6 +4,7 @@ from pathlib import Path
 
 from flask import Flask, render_template, request
 from flask_wtf.csrf import CSRFError
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.extensions import csrf, db, limiter, login_manager, migrate
 from app.middleware import register_security_headers
@@ -24,6 +25,7 @@ def create_app(config_name: str | None = None) -> Flask:
         static_url_path="/static",
     )
     app.config.from_object(cfg)
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
 
     # Ensure instance folder exists for SQLite local dev/migrations
     (PROJECT_ROOT / "instance").mkdir(parents=True, exist_ok=True)

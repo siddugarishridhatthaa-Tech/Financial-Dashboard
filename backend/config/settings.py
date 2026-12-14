@@ -11,8 +11,15 @@ FRONTEND_DIR = PROJECT_ROOT / "frontend"
 load_dotenv(PROJECT_ROOT / ".env")
 
 
+def _has_mysql_env() -> bool:
+    return any(
+        os.getenv(k, "").strip()
+        for k in ("DATABASE_URL", "MYSQL_URL", "MYSQL_PUBLIC_URL", "DB_HOST", "MYSQLHOST", "DB_PASSWORD", "MYSQLPASSWORD")
+    )
+
+
 def _build_mysql_uri() -> str:
-    explicit = (os.getenv("DATABASE_URL") or os.getenv("MYSQL_URL") or "").strip()
+    explicit = (os.getenv("DATABASE_URL") or os.getenv("MYSQL_URL") or os.getenv("MYSQL_PUBLIC_URL") or "").strip()
     if explicit:
         if explicit.startswith("mysql://"):
             explicit = explicit.replace("mysql://", "mysql+pymysql://", 1)
@@ -72,7 +79,7 @@ class DevelopmentConfig(BaseConfig):
     DEBUG = True
     SQLALCHEMY_DATABASE_URI = (
         _build_mysql_uri()
-        if (os.getenv("DATABASE_URL") or os.getenv("MYSQL_URL") or os.getenv("DB_PASSWORD") or os.getenv("MYSQLPASSWORD"))
+        if _has_mysql_env()
         else f"sqlite:///{(PROJECT_ROOT / 'instance' / 'finpulse_dev.db').as_posix()}"
     )
 
@@ -89,7 +96,11 @@ class TestingConfig(BaseConfig):
 class ProductionConfig(BaseConfig):
     DEBUG = False
     SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "True").lower() == "true"
-    SQLALCHEMY_DATABASE_URI = _build_mysql_uri()
+    SQLALCHEMY_DATABASE_URI = (
+        _build_mysql_uri()
+        if _has_mysql_env()
+        else f"sqlite:///{(PROJECT_ROOT / 'instance' / 'finpulse_prod.db').as_posix()}"
+    )
 
 
 config_by_name = {

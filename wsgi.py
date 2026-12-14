@@ -2,6 +2,8 @@ import os
 import sys
 from pathlib import Path
 
+from sqlalchemy.exc import IntegrityError
+
 ROOT_DIR = Path(__file__).resolve().parent
 BACKEND_DIR = ROOT_DIR / "backend"
 if str(BACKEND_DIR) not in sys.path:
@@ -15,5 +17,8 @@ app = create_app(os.getenv("FLASK_ENV", "production"))
 
 with app.app_context():
     db.create_all()
-    seed_reference_data()
-    ensure_admin_account()
+    try:
+        seed_reference_data()
+        ensure_admin_account()
+    except IntegrityError:
+        db.session.rollback()
