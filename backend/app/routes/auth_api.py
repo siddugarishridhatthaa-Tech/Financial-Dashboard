@@ -29,6 +29,8 @@ def get_csrf_token():
 @limiter.limit("10 per minute")
 def register():
     payload = request.get_json(silent=True) or {}
+    if payload.get("website"):
+        return error_response("Request rejected by bot protection.", 403)
     try:
         user = register_user(
             full_name=payload.get("full_name", ""),
@@ -48,6 +50,8 @@ def register():
 @limiter.limit("15 per minute")
 def login():
     payload = request.get_json(silent=True) or {}
+    if payload.get("website"):
+        return error_response("Request rejected by bot protection.", 403)
     email = payload.get("email", "")
     password = payload.get("password", "")
     remember = bool(payload.get("remember", False))

@@ -97,3 +97,26 @@ def test_validators_and_error_handlers(client, user_factory):
     # 404 JSON vs HTML
     assert client.get("/api/nonexistent-endpoint").status_code == 404
     assert client.get("/nonexistent-html-page").status_code == 404
+
+
+def test_honeypot_bot_protection_blocks_automated_form_bots(client):
+    r_reg = client.post(
+        "/api/auth/register",
+        json={
+            "full_name": "Spam Bot",
+            "email": "bot@example.com",
+            "password": "Password123",
+            "website": "http://spam.example.com",
+        },
+    )
+    assert r_reg.status_code == 403
+
+    r_login = client.post(
+        "/api/auth/login",
+        json={
+            "email": "bot@example.com",
+            "password": "Password123",
+            "website": "http://spam.example.com",
+        },
+    )
+    assert r_login.status_code == 403

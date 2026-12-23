@@ -49,6 +49,9 @@
         <label class="form-label small fw-semibold" for="regConfirm">Confirm Password</label>
         <input type="password" id="regConfirm" class="form-control" placeholder="Re-enter password" required>
       </div>
+      <div class="d-none" aria-hidden="true">
+        <input type="text" id="regWebsite" name="website" tabindex="-1" autocomplete="off">
+      </div>
       <button type="submit" id="regSubmitBtn" class="btn btn-navy w-100 py-2 fw-semibold">
         Create Account
       </button>
@@ -89,6 +92,7 @@ document.getElementById("registerForm").addEventListener("submit", async (e) => 
         account_type: document.getElementById("regType").value,
         phone: document.getElementById("regPhone").value.trim(),
         password: pwd,
+        website: document.getElementById("regWebsite").value,
       },
     });
     window.location.href = "/dashboard";

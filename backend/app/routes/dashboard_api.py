@@ -4,7 +4,7 @@ from flask import Blueprint, request
 from flask_login import current_user
 
 from app.models import Budget, Notification, SavingsGoal, Transaction
-from app.services.ai_service import analyze_spending_and_anomalies, generate_monthly_summary
+from app.services.ai_service import generate_monthly_summary
 from app.services.finance_service import (
     build_dashboard_charts,
     calculate_financial_summary,
@@ -61,7 +61,7 @@ def get_summary():
 
     # Quick AI insights without creating duplicate DB rows on every dashboard load
     ai_preview = generate_monthly_summary(current_user.id, persist=False)
-    anomalies = analyze_spending_and_anomalies(current_user.id)
+    anomalies = ai_preview["spending_analysis"]
 
     return success_response(
         {

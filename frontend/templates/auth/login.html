@@ -33,6 +33,9 @@
         <input type="checkbox" class="form-check-input" id="loginRemember">
         <label class="form-check-label small" for="loginRemember">Keep me signed in</label>
       </div>
+      <div class="d-none" aria-hidden="true">
+        <input type="text" id="loginWebsite" name="website" tabindex="-1" autocomplete="off">
+      </div>
       <button type="submit" id="loginSubmitBtn" class="btn btn-navy w-100 py-2 fw-semibold">
         Sign In
       </button>
@@ -62,6 +65,7 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
         email: document.getElementById("loginEmail").value.trim(),
         password: document.getElementById("loginPassword").value,
         remember: document.getElementById("loginRemember").checked,
+        website: document.getElementById("loginWebsite").value,
       },
     });
     window.location.href = res.data.redirect_url || "/dashboard";
